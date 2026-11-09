@@ -5,12 +5,11 @@ After initializing SKSE in your plugin's load function, call:
 ```cpp
 #include <CLibUtilsQTR/Logging.hpp>
 
-// Inside plugin initialization:
 clib_utilsQTR::SetupLog();
 SKSE::log::info("Plugin initialized");
 ```
 
-`SetupLog()` installs the default spdlog logger. It gets the filename and version from your `SKSE::PluginDeclaration` and writes to SKSE's log directory. Use the `skyrim` feature.
+Use the `skyrim` feature. `SetupLog()` installs the default spdlog logger and uses your `SKSE::PluginDeclaration` for the filename and version. Logs go in SKSE's log directory.
 
 ## Customize defaults
 
@@ -20,26 +19,34 @@ Pass only the fields you want to change:
 clib_utilsQTR::SetupLog({ .backup_count = 1 });
 ```
 
-These are all available fields, in declaration order:
+When supplying multiple fields, follow this declaration order:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `max_file_size` | `2 * 1024 * 1024` | Rotation threshold in bytes |
+| `backup_count` | `2` | Backups besides the current log |
+| `level` | `trace` without `NDEBUG`, otherwise `info` | Minimum severity recorded |
+| `flush_level` | The selected `level` | Minimum severity flushed immediately |
+
+For `MyPlugin`, the default files are `MyPlugin.log`, `MyPlugin.1.log`, and `MyPlugin.2.log`. Rotation happens on opening a session and at the size threshold. Messages below `level` are discarded; recorded messages can remain buffered until a flush. Use `trace` for routine diagnostics.
+
+## Time a scope
+
+From QTR 2.8.0:
 
 ```cpp
-clib_utilsQTR::SetupLog({
-    .max_file_size = 2 * 1024 * 1024,    // Rotation threshold: bytes per file
-    .backup_count = 2,                  // Backups besides the current log
-    .level = spdlog::level::info,        // Minimum severity recorded
-    .flush_level = spdlog::level::info   // Minimum severity flushed immediately
-});
+#include <CLibUtilsQTR/SpeedProfiler.hpp>
+
+{
+    clib_utilsQTR::SpeedProfiler timer("Load presets");
+    LoadPresets();
+}
 ```
 
-C++ designated initializers must follow that order. No separate options object is needed.
+Replace `LoadPresets()` with your work. When the scope ends, the profiler logs elapsed seconds at `info` level, for example:
 
-| Setting | Default |
-| --- | --- |
-| Rotation threshold | 2 MiB per file |
-| Backups | 2, besides the current file |
-| Recording level | `trace` without `NDEBUG`; `info` with `NDEBUG` |
-| Flush level | The selected recording level |
+```text
+Load presets: Elapsed time: 0.012
+```
 
-For `MyPlugin`, the files are `MyPlugin.log`, `MyPlugin.1.log`, and `MyPlugin.2.log`. Rotation happens on opening a new session and when the size threshold is reached.
-
-Recording and flushing are separate choices. A recorded message can remain buffered until a flush; a message below the recording level is discarded. Use `trace` for routine diagnostic detail and `info` for messages worth retaining in normal play.
+It uses the current spdlog logger. Supply spdlog yourself or use the `skyrim` feature.

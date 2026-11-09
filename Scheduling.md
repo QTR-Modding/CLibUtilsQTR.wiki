@@ -1,5 +1,23 @@
 # Scheduling
 
+These helpers need only the base package and run on worker threads. Use SKSE's task interface for game-thread operations; keep captured objects alive until the work finishes.
+
+## Queued work with results
+
+From QTR 2.8.0, `ThreadPool` queues work and returns its result:
+
+```cpp
+#include <CLibUtilsQTR/ThreadPool.hpp>
+
+clib_utilsQTR::ThreadPool pool(2);
+auto result = pool.enqueue([](int value) { return value * 2; }, 21);
+const int answer = result.get();
+```
+
+This pool has two workers. `enqueue()` returns a `std::future`; `get()` waits for the task and returns `42`, or rethrows its exception. Pass the callable's arguments after the callable.
+
+Keep the pool alive for its users. Destruction drains queued work and joins the workers; destroy it from its owner after producers have stopped. Omitting the worker count uses `std::thread::hardware_concurrency()`; zero uses one worker.
+
 ## Delayed background work
 
 `Tasker` runs callbacks on worker threads:
@@ -15,9 +33,7 @@ clib_utilsQTR::Tasker::GetSingleton()->PushTask(
     [completed] { completed->store(true); }, delayMilliseconds);
 ```
 
-The shared pointer keeps the example's state alive until completion. `PushTask()` starts the pool if needed. Delays use real milliseconds, not Skyrim game time, and are scheduling targets rather than exact execution times. Only the base package is needed.
-
-Callbacks do not run on Skyrim's game thread. Dispatch game-thread operations through SKSE's task interface, keeping referenced objects alive appropriately.
+The shared pointer keeps `completed` alive until the callback sets it to true. `PushTask()` starts the pool if needed. Delays use real milliseconds, not Skyrim game time, and are scheduling targets rather than exact execution times.
 
 | Operation | Meaning |
 | --- | --- |
@@ -54,7 +70,7 @@ private:
 };
 ```
 
-Keep the owner alive while ticking is needed. This example joins before destroying the state used by the callback.
+Keep the owner alive while ticking. Its destructor joins before destroying the counter used by the callback.
 
 | Operation | Meaning |
 | --- | --- |
@@ -65,4 +81,4 @@ Keep the owner alive while ticking is needed. This example joins before destroyi
 | `UpdateInterval(duration)` | Changes the interval without restarting an already-waiting deadline |
 | `isRunning()` | True while running or paused |
 
-Do not call `Join()` from the ticker's callback. A callback exception stops the ticker. Like Tasker, Ticker provides background scheduling, not an SKSE task or game-time timer.
+Do not call `Join()` from the ticker's callback. A callback exception stops the ticker.

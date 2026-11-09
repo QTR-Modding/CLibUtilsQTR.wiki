@@ -1,16 +1,19 @@
 # Papyrus
 
-Dispatch a global function in a script supplied by your plugin:
+Use the `skyrim` feature and your engine PCH. Call these helpers when the VM is available.
+
+## Global functions
+
+Call a global function in your plugin's script:
 
 ```cpp
 #include <CLibUtilsQTR/Papyrus.hpp>
 
-// With your engine PCH in scope and the VM available:
 const bool dispatched =
     Papyrus::CallFunction("MyPluginUtils", "NotifyReady");
 ```
 
-The `MyPluginUtils.psc` source for this example contains:
+`MyPluginUtils.psc` contains:
 
 ```papyrus
 Scriptname MyPluginUtils
@@ -20,15 +23,29 @@ Function NotifyReady() Global
 EndFunction
 ```
 
-Compile this source with the Papyrus compiler and include the resulting `Scripts/MyPluginUtils.pex` in your mod, so it is installed at `Data/Scripts/MyPluginUtils.pex`. The game loads the compiled `.pex`; the `.psc` source alone is not enough.
+Compile it and install `Scripts/MyPluginUtils.pex` with your mod. The call writes `MyPlugin is ready` to the Papyrus log when Papyrus logging is enabled. Change the script and function names to call your own function; pass its arguments after the function name.
 
-`CallFunction()` dispatches a static Papyrus function. Its boolean result describes dispatch, not script completion or the function's result. Additional arguments follow the function name and must match the script parameters.
+## Instance methods
 
-Use `skyrim` and your engine PCH. This helper does not install scripts or register native functions.
+From QTR 2.8.0, `CallMethod()` calls a method on a form's script object. For a valid `RE::BGSKeyword* keyword`:
+
+```cpp
+RE::BGSLocation* location = nullptr;
+RE::TESObjectREFR* ref1 = nullptr;
+RE::TESObjectREFR* ref2 = nullptr;
+
+const bool dispatched = Papyrus::CallMethod(
+    keyword, "Keyword", "SendStoryEvent",
+    location, ref1, ref2, std::int32_t{0}, std::int32_t{0});
+```
+
+Pass the form, its Papyrus class (`"Keyword"`), the method (`"SendStoryEvent"`), then the event's location, two references and two integers. Replace the null objects and zero values with your event data. Keep null pointers typed so the VM receives the correct types. The helper finds or creates and binds the script object.
+
+Both call helpers return whether dispatch was accepted, not the script's result or completion. Argument types and order must match the Papyrus declaration.
 
 ## Bound script objects
 
-A bound script object is the VM's instance of a script associated with an engine form.
+A bound script object is the VM's script instance associated with a form.
 
 | Operation | Use |
 | --- | --- |
@@ -36,4 +53,4 @@ A bound script object is the VM's instance of a script associated with an engine
 | `GetObjectPtr(form, class_name, create)` | Find the bound object; optionally create and bind one |
 | `GetAttachedScript(script_name, form)` | Inspect an attached script entry |
 
-Supply a valid form and available VM. Set `create` false for inspection only; creating a binding changes state. Keep the smart pointer from `GetObjectPtr()` while using it. `GetAttachedScript()` exposes an internal raw pointer; do not retain it across VM state changes.
+Supply a valid form. Use `create = false` for inspection. Keep the smart pointer from `GetObjectPtr()` while using it; do not retain `GetAttachedScript()`'s raw pointer across VM state changes.
